@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tailscale Clipboard Sync — Linux ↔ iPhone Clipboard &amp; File Transfer</title>
+  <meta name="description" content="Private, zero-dependency shared clipboard, file transfer, and mobile PWA companion app between Linux (Wayland) and iPhone over Tailscale VPN." />
+  <style>
+    :root {
+      --bg: #070b14;
+      --surface: #101726;
+      --surface-2: #162035;
+      --border: #24324d;
+      --text: #edf2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --accent-3: #818cf8;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(900px 450px at 15% -10%, rgba(56, 189, 248, 0.16), transparent 60%),
+        radial-gradient(700px 400px at 90% 0%, rgba(129, 140, 248, 0.14), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 32px 20px 80px; }
+    nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 48px;
+      gap: 16px;
+    }
+    .brand { font-weight: 800; font-size: 1.1rem; letter-spacing: -0.02em; display: flex; align-items: center; gap: 10px; }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent-2); box-shadow: 0 0 12px var(--accent-2); }
+    .nav-links { display: flex; gap: 18px; font-size: 0.92rem; }
+    .nav-links a { color: var(--muted); text-decoration: none; }
+    .nav-links a:hover { color: var(--text); }
+    .hero { text-align: center; max-width: 720px; margin: 0 auto 44px; }
+    .badge {
+      display: inline-block;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.12);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      padding: 5px 12px;
+      border-radius: 999px;
+      margin-bottom: 16px;
+    }
+    h1 {
+      font-size: clamp(2rem, 5vw, 3.1rem);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      margin: 0 0 16px;
+    }
+    .hero p { color: var(--muted); font-size: 1.08rem; margin: 0 0 28px; }
+    .cta-row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 20px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 0.95rem;
+      text-decoration: none;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: linear-gradient(135deg, #0284c7, #4f46e5);
+      border-color: transparent;
+    }
+    .btn.green {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: transparent;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 24px;
+    }
+    h2 { font-size: 1.35rem; margin: 0 0 8px; letter-spacing: -0.02em; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    .sub { color: var(--muted); margin: 0 0 18px; font-size: 0.95rem; }
+    .config-bar {
+      display: grid;
+      grid-template-columns: 2fr 1fr auto;
+      gap: 10px;
+      align-items: end;
+    }
+    @media (max-width: 640px) {
+      .config-bar { grid-template-columns: 1fr; }
+    }
+    label.field { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+    input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0a101d;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.95rem;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+    }
+    .card p { margin: 0 0 12px; color: var(--muted); font-size: 0.9rem; }
+    pre {
+      background: #080d18;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 0.86rem;
+      margin: 10px 0;
+      position: relative;
+    }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    .copy-btn {
+      float: right;
+      background: var(--surface-2);
+      color: var(--accent);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .pill-method {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      margin-right: 6px;
+      vertical-align: middle;
+    }
+    .get { background: rgba(34, 197, 94, 0.16); color: #4ade80; }
+    .post { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    footer { text-align: center; color: var(--muted); font-size: 0.85rem; margin-top: 48px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <nav>
+      <div class="brand"><span class="dot"></span> Tailscale Clipboard Sync</div>
+      <div class="nav-links">
+        <a href="#configure">Configure</a>
+        <a href="#install">Install</a>
+        <a href="#iphone">iPhone App &amp; Shortcuts</a>
+        <a href="#api">REST API</a>
+      </div>
+    </nav>
+
+    <section class="hero">
+      <span class="badge">Open Source · Zero Dependencies · Private over Tailscale</span>
+      <h1>Universal Clipboard &amp; File Transfer between Linux and iPhone</h1>
+      <p>
+        Copy text, images, or files between your Ubuntu/Wayland PC and your iPhone over your own private Tailscale VPN — using a built-in mobile Companion Web App (PWA) or 1-tap Apple Shortcuts.
+      </p>
+      <div class="cta-row">
+        <a class="btn primary" href="#configure">Personalize with Your Tailscale IP</a>
+        <a class="btn" href="#install">Linux 1-Command Install</a>
+      </div>
+    </section>
+
+    <section id="configure" class="panel">
+      <h2>1. Enter Your Tailscale Address</h2>
+      <p class="sub">
+        Every command, Shortcut URL, and Companion App link on this page updates automatically for your own Tailscale device. Tip: enable <strong>MagicDNS</strong> in Tailscale so you can use a hostname like <code>my-laptop</code> instead of an IP.
+      </p>
+      <div class="config-bar">
+        <div>
+          <label class="field" for="tsHost">Tailscale IPv4 or MagicDNS Hostname</label>
+          <input id="tsHost" type="text" value="100.x.y.z" placeholder="e.g. 100.64.0.10 or my-ubuntu-pc" oninput="syncConfig()" />
+        </div>
+        <div>
+          <label class="field" for="tsPort">Port</label>
+          <input id="tsPort" type="number" value="8787" oninput="syncConfig()" />
+        </div>
+        <a id="openAppBtn" class="btn green" href="http://100.x.y.z:8787/" target="_blank" rel="noopener">Open Companion App ↗</a>
+      </div>
+    </section>
+
+    <section id="install" class="panel">
+      <h2>2. Install on Linux (Wayland)</h2>
+      <p class="sub">Works on Ubuntu 24.04+, Fedora, Arch, or any Wayland desktop with Python 3 and <code>wl-clipboard</code>.</p>
+      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>git clone https://github.com/&lt;your-username&gt;/tailscale-clipboard-sync.git
+cd tailscale-clipboard-sync
+./install.sh</code></pre>
+      <p class="sub" style="margin-top: 12px;">Test from any device on your Tailscale network:</p>
+      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="curlTest">curl http://100.x.y.z:8787/health</code></pre>
+    </section>
+
+    <section id="iphone" class="panel">
+      <h2>3. Use on Your iPhone (Two Ways)</h2>
+
+      <h3>Option A — Built-in Mobile Companion App (Zero Setup)</h3>
+      <p class="sub">
+        Open <code id="pwaUrl">http://100.x.y.z:8787/</code> in Safari on your iPhone (while Tailscale is connected), then tap <strong>Share → Add to Home Screen</strong>. You get a native-feeling app to send/receive text, images, and files with live transfer history.
+      </p>
+
+      <h3 style="margin-top: 22px;">Option B — 1-Tap Apple Shortcuts (Works from Share Sheet &amp; Action Button)</h3>
+      <p class="sub">
+        All 4 shortcuts call the same endpoint: <code id="clipUrl">http://100.x.y.z:8787/clip</code>
+        <button class="copy-btn" style="float:none; margin-left:8px;" onclick="copyText(document.getElementById('clipUrl').textContent, this)">Copy URL</button>
+      </p>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3><span class="pill-method post">POST</span> Send Clipboard to PC</h3>
+          <p>1. <strong>Get clipboard</strong><br />2. <strong>Get contents of URL</strong> → <code class="ep">http://100.x.y.z:8787/clip</code><br />Method: <code>POST</code> · Request Body: <code>File</code> → <code>Clipboard</code></p>
+        </div>
+        <div class="card">
+          <h3><span class="pill-method get">GET</span> Get Clipboard From PC</h3>
+          <p>1. <strong>Get contents of URL</strong> → <code class="ep">http://100.x.y.z:8787/clip</code><br />Method: <code>GET</code><br />2. <strong>Copy Contents of URL to clipboard</strong></p>
+        </div>
+        <div class="card">
+          <h3><span class="pill-method get">GET</span> Save File From PC</h3>
+          <p>1. <strong>Get contents of URL</strong> → <code class="ep">http://100.x.y.z:8787/clip</code><br />Method: <code>GET</code><br />2. <strong>Save Contents of URL</strong> (copies any file selected with Ctrl+C in Linux Files)</p>
+        </div>
+        <div class="card">
+          <h3><span class="pill-method post">POST</span> Send File to PC</h3>
+          <p>1. <strong>Select Files</strong><br />2. <strong>Get contents of URL</strong> → <code class="ep">http://100.x.y.z:8787/clip</code><br />Method: <code>POST</code> · Request Body: <code>File</code> → <code>Files</code></p>
+        </div>
+      </div>
+
+      <p class="sub" style="margin-top: 16px;">
+        <strong>Auto-generate `.shortcut` files for your Tailscale host:</strong>
+      </p>
+      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="genCmd">python3 tools/generate_shortcuts.py --host 100.x.y.z --port 8787</code></pre>
+      <p class="sub" style="margin-bottom: 0;">
+        <em>Note: iOS 15+ requires `.shortcut` files to be signed on macOS (<code>shortcuts sign --mode anyone</code>) or shared via iCloud Shortcut links with an Import Question.</em>
+      </p>
+    </section>
+
+    <section id="api" class="panel">
+      <h2>4. REST API Reference</h2>
+      <p class="sub">Build your own client (Android, Raycast, macOS, CLI) against the exact same endpoints. Only localhost and Tailscale IPs (<code>100.64.0.0/10</code>) are allowed.</p>
+      <table>
+        <thead>
+          <tr><th>Endpoint</th><th>Method</th><th>Description</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>/</code></td><td><span class="pill-method get">GET</span></td><td>Mobile Companion Web App (PWA)</td></tr>
+          <tr><td><code>/clip</code></td><td><span class="pill-method get">GET</span></td><td>Returns current PC clipboard (copied file, image, or UTF-8 text)</td></tr>
+          <tr><td><code>/clip</code></td><td><span class="pill-method post">POST</span></td><td>Sends text, image, or file (raw body, multipart form, or JSON <code>{"text": "..."}</code>)</td></tr>
+          <tr><td><code>/api/history</code></td><td><span class="pill-method get">GET</span></td><td>JSON list of the 25 most recent transfers</td></tr>
+          <tr><td><code>/api/files/&lt;name&gt;</code></td><td><span class="pill-method get">GET</span></td><td>Downloads a previously received file from <code>~/Downloads/iPhone</code></td></tr>
+          <tr><td><code>/health</code></td><td><span class="pill-method get">GET</span></td><td>Health check JSON (Wayland display, <code>wl-clipboard</code> status, save directory)</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      MIT License · Private by design — your clipboard never leaves your Tailscale network.
+    </footer>
+  </div>
+
+  <script>
+    function syncConfig() {
+      const host = (document.getElementById("tsHost").value || "100.x.y.z").trim();
+      const port = (document.getElementById("tsPort").value || "8787").trim();
+      const base = `http://${host}:${port}`;
+      const clip = `${base}/clip`;
+
+      document.getElementById("openAppBtn").href = `${base}/`;
+      document.getElementById("pwaUrl").textContent = `${base}/`;
+      document.getElementById("clipUrl").textContent = clip;
+      document.getElementById("curlTest").textContent = `curl ${base}/health`;
+      document.getElementById("genCmd").textContent = `python3 tools/generate_shortcuts.py --host ${host} --port ${port}`;
+      document.querySelectorAll(".ep").forEach(el => { el.textContent = clip; });
+    }
+
+    function copyText(text, btn) {
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      });
+    }
+
+    function copyCode(btn) {
+      const code = btn.parentElement.querySelector("code").textContent;
+      copyText(code, btn);
+    }
+
+    syncConfig();
+  </script>
+</body>
+</html>
