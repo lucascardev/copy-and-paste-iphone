@@ -23,8 +23,8 @@ Private, zero-dependency shared clipboard, file transfer server, and mobile Comp
 ## Quick Install (Linux Wayland)
 
 ```bash
-git clone https://github.com/<your-username>/tailscale-clipboard-sync.git
-cd tailscale-clipboard-sync
+git clone https://github.com/lucascardev/copy-and-paste-iphone.git
+cd copy-and-paste-iphone
 ./install.sh
 ```
 
