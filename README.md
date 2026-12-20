@@ -49,7 +49,7 @@ All 4 shortcuts use the same endpoint (`http://<YOUR_TAILSCALE_HOST>:8787/clip`)
 
 | Shortcut | Actions |
 | --- | --- |
-| **Send Clipboard to PC** | 1. `Get clipboard`<br>2. `Get contents of http://<HOST>:8787/clip` → Method: `POST`, Request Body: `File` → `Clipboard` |
+| **Send Clipboard to PC** | 1. `Get clipboard`<br>2. `Get contents of http://<HOST>:8787/clip` → Method: `POST`, Request Body: `File` → `Clipboard` *(tap `Clipboard` → set **Type: Text** so copied URLs are sent as links instead of fetched webpage HTML)* |
 | **Get Clipboard From PC** | 1. `Get contents of http://<HOST>:8787/clip` → Method: `GET`<br>2. `Copy Contents of URL to clipboard` |
 | **Save File From PC** | 1. `Get contents of http://<HOST>:8787/clip` → Method: `GET`<br>2. `Save Contents of URL` |
 | **Send File to PC** | 1. `Select Files`<br>2. `Get contents of http://<HOST>:8787/clip` → Method: `POST`, Request Body: `File` → `Files` |

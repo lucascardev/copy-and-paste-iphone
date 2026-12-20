@@ -34,13 +34,21 @@ def detect_tailscale_host() -> str:
     return "100.x.y.z"
 
 
-def token_attachment(output_uuid: str, output_name: str) -> dict:
+def token_attachment(output_uuid: str, output_name: str, coerce_class: str | None = None) -> dict:
+    value: dict = {
+        "OutputName": output_name,
+        "OutputUUID": output_uuid,
+        "Type": "ActionOutput",
+    }
+    if coerce_class:
+        value["Aggrandizements"] = [
+            {
+                "CoercionItemClass": coerce_class,
+                "Type": "WFCoercionVariableAggrandizement",
+            }
+        ]
     return {
-        "Value": {
-            "OutputName": output_name,
-            "OutputUUID": output_uuid,
-            "Type": "ActionOutput",
-        },
+        "Value": value,
         "WFSerializationType": "WFTextTokenAttachment",
     }
 
@@ -100,7 +108,7 @@ def build_all(endpoint: str) -> dict[str, dict]:
                     "WFWorkflowActionParameters": {
                         "WFHTTPBodyType": "File",
                         "WFHTTPMethod": "POST",
-                        "WFRequestVariable": token_attachment(u_clip, "Clipboard"),
+                        "WFRequestVariable": token_attachment(u_clip, "Clipboard", coerce_class="WFStringContentItem"),
                         "WFURL": endpoint,
                     },
                 },
