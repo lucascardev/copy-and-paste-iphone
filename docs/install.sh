@@ -44,13 +44,13 @@ if [ "$OS" = "linux" ]; then
   if [ -n "$NEED_PKG" ]; then
     echo "[1/3] Installing ${NEED_PKG}..."
     if command -v apt-get >/dev/null 2>&1; then
-      sudo apt-get update -qq && sudo apt-get install -y "$NEED_PKG"
+      sudo apt-get update -qq && sudo apt-get install -y "$NEED_PKG" libheif-examples || sudo apt-get install -y "$NEED_PKG"
     elif command -v dnf >/dev/null 2>&1; then
-      sudo dnf install -y "$NEED_PKG"
+      sudo dnf install -y "$NEED_PKG" libheif-tools || sudo dnf install -y "$NEED_PKG"
     elif command -v pacman >/dev/null 2>&1; then
-      sudo pacman -Sy --noconfirm "$NEED_PKG"
+      sudo pacman -Sy --noconfirm "$NEED_PKG" libheif || sudo pacman -Sy --noconfirm "$NEED_PKG"
     elif command -v zypper >/dev/null 2>&1; then
-      sudo zypper install -y "$NEED_PKG"
+      sudo zypper install -y "$NEED_PKG" libheif-tools || sudo zypper install -y "$NEED_PKG"
     else
       echo "Warning: Please install ${NEED_PKG} using your distro's package manager."
     fi

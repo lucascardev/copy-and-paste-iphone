@@ -3,6 +3,9 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/color"
+	"image/jpeg"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -219,5 +222,35 @@ func TestPostImageAndFileAndDownload(t *testing.T) {
 	}
 	if len(hist) < 2 {
 		t.Fatalf("expected >=2 history items, got %d", len(hist))
+	}
+}
+
+func TestPostJPEGConvertsClipboardToPNG(t *testing.T) {
+	srv, fc, dir := newTestServer(t, false)
+	h := srv.Handler()
+
+	img := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	img.Set(0, 0, color.RGBA{255, 0, 0, 255})
+	var jpgBuf bytes.Buffer
+	if err := jpeg.Encode(&jpgBuf, img, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/clip", bytes.NewReader(jpgBuf.Bytes()))
+	req.RemoteAddr = "100.64.1.2:4444"
+	req.Header.Set("X-Filename", "photo.jpg")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST jpg failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if fc.lastMime != "image/png" {
+		t.Fatalf("expected clipboard mime image/png, got %q", fc.lastMime)
+	}
+	if !bytes.HasPrefix(fc.lastImage, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
+		t.Fatalf("clipboard payload is not PNG")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "photo.jpg")); err != nil {
+		t.Fatalf("saved jpg not found: %v", err)
 	}
 }

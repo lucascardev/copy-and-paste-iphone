@@ -331,16 +331,51 @@ func (s *Server) handlePOST(w http.ResponseWriter, r *http.Request) {
 		if ext == "" {
 			ext = firstExtForMime(effectiveMime, ".png")
 		}
+		saveData := data
+		saveExt := ext
+		clipData := data
+		clipMime := effectiveMime
+		heicUnconverted := false
+
+		if effectiveMime == "image/heic" || effectiveMime == "image/heif" {
+			if pngBytes, ok, err := convertToPNG(data, effectiveMime); err == nil && ok {
+				saveData = pngBytes
+				saveExt = ".png"
+				clipData = pngBytes
+				clipMime = "image/png"
+			} else {
+				heicUnconverted = true
+				log.Printf("warning: HEIC conversion unavailable (%v); saving original .heic", err)
+			}
+		} else if effectiveMime != "image/png" {
+			if pngBytes, ok, err := convertToPNG(data, effectiveMime); err == nil && ok {
+				clipData = pngBytes
+				clipMime = "image/png"
+			}
+		}
+
 		name := filename
 		if name == "" {
-			name = fmt.Sprintf("iphone_%s%s", time.Now().Format("20060102_150405"), ext)
+			name = fmt.Sprintf("iphone_%s%s", time.Now().Format("20060102_150405"), saveExt)
+		} else if saveExt == ".png" && (strings.HasSuffix(strings.ToLower(name), ".heic") || strings.HasSuffix(strings.ToLower(name), ".heif")) {
+			name = strings.TrimSuffix(name, filepath.Ext(name)) + ".png"
 		}
-		saved, err := s.saveUniqueFile(SanitizeFilename(name), data)
+		saved, err := s.saveUniqueFile(SanitizeFilename(name), saveData)
 		if err != nil {
 			writeBytes(w, http.StatusInternalServerError, "text/plain; charset=utf-8", []byte(fmt.Sprintf("Error saving image: %v\n", err)), nil)
 			return
 		}
-		if err := s.cfg.Clipboard.WriteImage(data, effectiveMime); err != nil {
+		if heicUnconverted {
+			if err := s.cfg.Clipboard.WriteFile(saved); err != nil {
+				log.Printf("warning: failed to copy HEIC file URI to clipboard: %v", err)
+			}
+			base := filepath.Base(saved)
+			s.recordHistory("Phone → PC", "image", base+" (HEIC)", base)
+			s.cfg.NotifyFunc("HEIC image saved", fmt.Sprintf("Saved to:\n%s\nInstall libheif-examples to auto-convert HEIC to PNG.", saved))
+			writeBytes(w, http.StatusOK, "text/plain; charset=utf-8", []byte(fmt.Sprintf("OK: HEIC saved to %s (install libheif-examples for PNG clipboard)\n", saved)), nil)
+			return
+		}
+		if err := s.cfg.Clipboard.WriteImage(clipData, clipMime); err != nil {
 			log.Printf("warning: failed to copy image to clipboard: %v", err)
 		}
 		base := filepath.Base(saved)
