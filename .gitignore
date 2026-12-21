@@ -1,5 +1,4 @@
-__pycache__/
-*.py[cod]
-.DS_Store
-*.log
 dist/
+clipsync
+clipsync.exe
+*.out

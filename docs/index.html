@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Tailscale Clipboard Sync — Linux ↔ iPhone Clipboard &amp; File Transfer</title>
-  <meta name="description" content="Private, zero-dependency shared clipboard, file transfer, and mobile PWA companion app between Linux (Wayland) and iPhone over Tailscale VPN." />
+  <title>ClipSync — Linux, macOS &amp; Windows ↔ iPhone Clipboard &amp; File Transfer</title>
+  <meta name="description" content="Private, single-binary shared clipboard, file transfer, and mobile PWA companion app between Linux, macOS, Windows, and iPhone over Tailscale VPN." />
   <style>
     :root {
       --bg: #070b14;
@@ -175,14 +175,14 @@
     </nav>
 
     <section class="hero">
-      <span class="badge">Open Source · Zero Dependencies · Private over Tailscale</span>
-      <h1>Universal Clipboard &amp; File Transfer between Linux and iPhone</h1>
+      <span class="badge">Open Source · Single Binary · Linux, macOS &amp; Windows · Tailscale</span>
+      <h1>Universal Clipboard &amp; File Transfer between Any Computer and iPhone</h1>
       <p>
-        Copy text, images, or files between your Ubuntu/Wayland PC and your iPhone over your own private Tailscale VPN — using a built-in mobile Companion Web App (PWA) or 1-tap Apple Shortcuts.
+        Copy text, images, or files between Linux (Wayland &amp; X11), macOS, or Windows and your iPhone over your own private Tailscale VPN — with a 1-line installer, terminal QR code pairing, mobile PWA, and 1-tap Apple Shortcuts.
       </p>
       <div class="cta-row">
-        <a class="btn primary" href="#configure">Personalize with Your Tailscale IP</a>
-        <a class="btn" href="#install">Linux 1-Command Install</a>
+        <a class="btn primary" href="#install">1-Line Install (Linux / macOS / Windows)</a>
+        <a class="btn" href="#configure">Personalize with Your Tailscale IP</a>
       </div>
     </section>
 
@@ -205,12 +205,13 @@
     </section>
 
     <section id="install" class="panel">
-      <h2>2. Install on Linux (Wayland)</h2>
-      <p class="sub">Works on Ubuntu 24.04+, Fedora, Arch, or any Wayland desktop with Python 3 and <code>wl-clipboard</code>.</p>
-      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>git clone https://github.com/lucascardev/copy-and-paste-iphone.git
-cd copy-and-paste-iphone
-./install.sh</code></pre>
-      <p class="sub" style="margin-top: 12px;">Test from any device on your Tailscale network:</p>
+      <h2>2. Install on Any Computer (1 Command)</h2>
+      <p class="sub">Downloads the single native binary, sets up auto-start on login, and prints a <strong>QR code</strong> to pair your iPhone instantly.</p>
+      <h3>Linux (Wayland &amp; X11) &amp; macOS</h3>
+      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>curl -fsSL https://lucascardev.github.io/copy-and-paste-iphone/install.sh | sh</code></pre>
+      <h3 style="margin-top: 16px;">Windows (PowerShell)</h3>
+      <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code>irm https://lucascardev.github.io/copy-and-paste-iphone/install.ps1 | iex</code></pre>
+      <p class="sub" style="margin-top: 12px;">Test from any device on your Tailscale network (or run <code>clipsync status</code> to show the QR code again):</p>
       <pre><button class="copy-btn" onclick="copyCode(this)">Copy</button><code id="curlTest">curl http://100.x.y.z:8787/health</code></pre>
     </section>
 

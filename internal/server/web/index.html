@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ClipSync" />
+  <meta name="theme-color" content="#0b0f19" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <title>ClipSync — PC ↔ iPhone</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #232f47;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #22c55e;
+      --danger: #f87171;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: calc(16px + env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+      max-width: 560px;
+      margin-inline: auto;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    h1 { font-size: 1.25rem; margin: 0; letter-spacing: -0.02em; }
+    .pill {
+      font-size: 0.78rem;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(34, 197, 94, 0.14);
+      color: var(--accent2);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+    .pill.offline {
+      background: rgba(248, 113, 113, 0.14);
+      color: var(--danger);
+      border-color: rgba(248, 113, 113, 0.35);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .card h2 {
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin: 0 0 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    button, .btn-label {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      width: 100%;
+      padding: 14px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #1b253b;
+      color: var(--text);
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    button:active, .btn-label:active { transform: scale(0.98); }
+    button.primary {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      border-color: transparent;
+    }
+    button.green {
+      background: linear-gradient(135deg, #16a34a, #059669);
+      border-color: transparent;
+    }
+    textarea {
+      width: 100%;
+      min-height: 92px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0d1322;
+      color: var(--text);
+      padding: 12px;
+      font: inherit;
+      font-size: 0.95rem;
+      resize: vertical;
+      margin-bottom: 10px;
+    }
+    input[type="file"] { display: none; }
+    .status {
+      min-height: 22px;
+      font-size: 0.88rem;
+      color: var(--accent);
+      margin-top: 8px;
+      word-break: break-word;
+    }
+    .status.err { color: var(--danger); }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 0;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+    }
+    .history-item:first-child { border-top: none; padding-top: 0; }
+    .meta { color: var(--muted); font-size: 0.76rem; margin-top: 2px; }
+    .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px; }
+    a.dl { color: var(--accent); text-decoration: none; font-weight: 600; white-space: nowrap; }
+    #pcPreviewBox {
+      display: none;
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      background: #0d1322;
+      border: 1px solid var(--border);
+      font-size: 0.88rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    #pcPreviewBox img { max-width: 100%; border-radius: 8px; display: block; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>ClipSync</h1>
+    <span id="healthPill" class="pill">Checking…</span>
+  </header>
+
+  <section class="card">
+    <h2>Quick Actions</h2>
+    <div class="grid">
+      <button class="primary" onclick="sendClipboardFromPhone()">Phone → PC</button>
+      <button class="green" onclick="getFromPC()">PC → Phone</button>
+      <label class="btn-label" for="fileInput">Send File / Photo</label>
+      <button onclick="downloadFromPC()">Save PC File</button>
+    </div>
+    <input id="fileInput" type="file" multiple onchange="uploadFiles(this.files)" />
+    <div id="status" class="status"></div>
+    <div id="pcPreviewBox"></div>
+  </section>
+
+  <section class="card">
+    <h2>Send Text to PC</h2>
+    <textarea id="textBox" placeholder="Type or paste text here to copy onto your PC…"></textarea>
+    <button class="primary" onclick="sendTypedText()">Copy to PC Clipboard</button>
+  </section>
+
+  <section class="card">
+    <h2>Recent Activity</h2>
+    <div id="historyList" class="meta">No transfers yet in this session.</div>
+  </section>
+
+  <script>
+    const statusEl = document.getElementById("status");
+    const previewEl = document.getElementById("pcPreviewBox");
+    const pillEl = document.getElementById("healthPill");
+
+    function setStatus(msg, isErr = false) {
+      statusEl.textContent = msg;
+      statusEl.className = isErr ? "status err" : "status";
+    }
+
+    async function checkHealth() {
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        const ready = data.clipboard_ready !== undefined ? data.clipboard_ready : (data.wl_copy && data.wl_paste);
+        if (data.status === "ok" && ready) {
+          pillEl.textContent = data.platform ? `Connected · ${data.platform}` : "Connected";
+          pillEl.className = "pill";
+        } else {
+          pillEl.textContent = "Clipboard backend missing";
+          pillEl.className = "pill offline";
+        }
+      } catch {
+        pillEl.textContent = "Offline";
+        pillEl.className = "pill offline";
+      }
+    }
+
+    async function sendTypedText() {
+      const text = document.getElementById("textBox").value;
+      if (!text) return setStatus("Enter some text first.", true);
+      setStatus("Sending text to PC…");
+      try {
+        const res = await fetch("/clip", {
+          method: "POST",
+          headers: { "Content-Type": "text/plain; charset=utf-8" },
+          body: text,
+        });
+        const msg = await res.text();
+        if (!res.ok) throw new Error(msg);
+        setStatus("Copied to PC clipboard!");
+        document.getElementById("textBox").value = "";
+        loadHistory();
+      } catch (e) {
+        setStatus("Error: " + e.message, true);
+      }
+    }
+
+    async function sendClipboardFromPhone() {
+      if (!navigator.clipboard || !navigator.clipboard.readText) {
+        setStatus("Paste in the text box below (iOS Safari restricts direct clipboard read over HTTP).", true);
+        document.getElementById("textBox").focus();
+        return;
+      }
+      try {
+        const text = await navigator.clipboard.readText();
+        if (!text) return setStatus("Phone clipboard is empty.", true);
+        document.getElementById("textBox").value = text;
+        await sendTypedText();
+      } catch {
+        setStatus("Tap the text box below and paste (iOS requires paste permission on HTTP).", true);
+        document.getElementById("textBox").focus();
+      }
+    }
+
+    async function getFromPC() {
+      setStatus("Fetching PC clipboard…");
+      previewEl.style.display = "none";
+      previewEl.innerHTML = "";
+      try {
+        const res = await fetch("/clip");
+        if (!res.ok) throw new Error(await res.text());
+        const ctype = (res.headers.get("Content-Type") || "").toLowerCase();
+        if (ctype.startsWith("text/")) {
+          const text = await res.text();
+          previewEl.textContent = text || "(empty clipboard)";
+          previewEl.style.display = "block";
+          if (navigator.clipboard && navigator.clipboard.writeText && text) {
+            try {
+              await navigator.clipboard.writeText(text);
+              setStatus("Copied PC text to phone clipboard!");
+            } catch {
+              setStatus("Fetched PC text (tap and copy below).");
+            }
+          } else {
+            setStatus("Fetched PC text.");
+          }
+        } else if (ctype.startsWith("image/")) {
+          const blob = await res.blob();
+          const url = URL.createObjectURL(blob);
+          const img = document.createElement("img");
+          img.src = url;
+          previewEl.appendChild(img);
+          previewEl.style.display = "block";
+          setStatus("Fetched image from PC (long-press to save).");
+        } else {
+          const blob = await res.blob();
+          triggerBlobDownload(blob, filenameFromHeaders(res.headers) || "pc-file");
+          setStatus("Downloaded file from PC!");
+        }
+        loadHistory();
+      } catch (e) {
+        setStatus("Error: " + e.message, true);
+      }
+    }
+
+    async function downloadFromPC() {
+      setStatus("Downloading file from PC…");
+      try {
+        const res = await fetch("/clip");
+        if (!res.ok) throw new Error(await res.text());
+        const blob = await res.blob();
+        const name = filenameFromHeaders(res.headers) || "clipboard-item";
+        triggerBlobDownload(blob, name);
+        setStatus("Saved: " + name);
+        loadHistory();
+      } catch (e) {
+        setStatus("Error: " + e.message, true);
+      }
+    }
+
+    async function uploadFiles(files) {
+      if (!files || !files.length) return;
+      for (const file of files) {
+        setStatus(`Uploading ${file.name}…`);
+        try {
+          const res = await fetch("/clip", {
+            method: "POST",
+            headers: {
+              "Content-Type": file.type || "application/octet-stream",
+              "X-Filename": encodeURIComponent(file.name),
+            },
+            body: file,
+          });
+          const msg = await res.text();
+          if (!res.ok) throw new Error(msg);
+          setStatus(`Sent ${file.name} to PC!`);
+        } catch (e) {
+          setStatus(`Failed ${file.name}: ${e.message}`, true);
+        }
+      }
+      document.getElementById("fileInput").value = "";
+      loadHistory();
+    }
+
+    function filenameFromHeaders(headers) {
+      const xf = headers.get("X-Filename");
+      if (xf) return decodeURIComponent(xf);
+      const cd = headers.get("Content-Disposition") || "";
+      const m = cd.match(/filename="([^"]+)"/i);
+      return m ? m[1] : null;
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch("/api/history");
+        const items = await res.json();
+        const list = document.getElementById("historyList");
+        if (!items.length) {
+          list.innerHTML = '<div class="meta">No transfers yet in this session.</div>';
+          return;
+        }
+        list.innerHTML = items.map(it => {
+          const link = it.file ? `<a class="dl" href="/api/files/${encodeURIComponent(it.file)}">Download</a>` : "";
+          return `<div class="history-item">
+            <div>
+              <div class="preview">${escapeHtml(it.summary)}</div>
+              <div class="meta">${it.direction} · ${it.kind} · ${it.time}</div>
+            </div>
+            ${link}
+          </div>`;
+        }).join("");
+      } catch {}
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    checkHealth();
+    loadHistory();
+  </script>
+</body>
+</html>
