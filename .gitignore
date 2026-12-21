@@ -1,4 +1,4 @@
-dist/
-clipsync
-clipsync.exe
+/dist/
+/clipsync
+/clipsync.exe
 *.out
