@@ -30,35 +30,52 @@ case "$ARCH" in
     ;;
 esac
 
-# Install clipboard helper on Linux if missing
+# Install clipboard helper and HEIC image converter on Linux if missing
 if [ "$OS" = "linux" ]; then
-  NEED_PKG=""
+  CLIP_PKG=""
   if [ -n "${WAYLAND_DISPLAY:-}" ] || ls "/run/user/$(id -u)"/wayland-* >/dev/null 2>&1; then
     if ! command -v wl-copy >/dev/null 2>&1 || ! command -v wl-paste >/dev/null 2>&1; then
-      NEED_PKG="wl-clipboard"
+      CLIP_PKG="wl-clipboard"
     fi
   elif ! command -v xclip >/dev/null 2>&1 && ! command -v xsel >/dev/null 2>&1; then
-    NEED_PKG="xclip"
+    CLIP_PKG="xclip"
   fi
 
-  if [ -n "$NEED_PKG" ]; then
-    echo "[1/3] Installing ${NEED_PKG}..."
+  NEED_HEIC=0
+  if ! command -v heif-convert >/dev/null 2>&1 && ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1 && ! command -v ffmpeg >/dev/null 2>&1; then
+    NEED_HEIC=1
+  fi
+
+  if [ -n "$CLIP_PKG" ] || [ "$NEED_HEIC" -eq 1 ]; then
+    echo "[1/3] Installing Linux dependencies..."
     if command -v apt-get >/dev/null 2>&1; then
-      sudo apt-get update -qq && sudo apt-get install -y "$NEED_PKG" libheif-examples || sudo apt-get install -y "$NEED_PKG"
+      PKGS="$CLIP_PKG"
+      [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif-examples"
+      # shellcheck disable=SC2086
+      sudo apt-get update -qq && sudo apt-get install -y $PKGS
     elif command -v dnf >/dev/null 2>&1; then
-      sudo dnf install -y "$NEED_PKG" libheif-tools || sudo dnf install -y "$NEED_PKG"
+      PKGS="$CLIP_PKG"
+      [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif-tools"
+      # shellcheck disable=SC2086
+      sudo dnf install -y $PKGS
     elif command -v pacman >/dev/null 2>&1; then
-      sudo pacman -Sy --noconfirm "$NEED_PKG" libheif || sudo pacman -Sy --noconfirm "$NEED_PKG"
+      PKGS="$CLIP_PKG"
+      [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif"
+      # shellcheck disable=SC2086
+      sudo pacman -Sy --noconfirm $PKGS
     elif command -v zypper >/dev/null 2>&1; then
-      sudo zypper install -y "$NEED_PKG" libheif-tools || sudo zypper install -y "$NEED_PKG"
+      PKGS="$CLIP_PKG"
+      [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif-tools"
+      # shellcheck disable=SC2086
+      sudo zypper install -y $PKGS
     else
-      echo "Warning: Please install ${NEED_PKG} using your distro's package manager."
+      echo "Warning: Please install ${CLIP_PKG:-clipboard tool} and libheif using your distro's package manager."
     fi
   else
-    echo "[1/3] Clipboard backend already available."
+    echo "[1/3] Clipboard backend and HEIC converter already available."
   fi
 else
-  echo "[1/3] macOS detected — native NSPasteboard support built in."
+  echo "[1/3] macOS detected — native NSPasteboard and sips (HEIC) support built in."
 fi
 
 mkdir -p "$BIN_DIR"

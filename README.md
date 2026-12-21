@@ -34,7 +34,7 @@ Private, zero-cloud, single-binary **shared clipboard**, **file transfer server*
 curl -fsSL https://lucascardev.github.io/copy-and-paste-iphone/install.sh | sh
 ```
 - Downloads the prebuilt binary for your OS/architecture (`amd64` or `arm64`).
-- On Linux, automatically installs `wl-clipboard` (Wayland) or `xclip` (X11) if missing, and allows port `8787` on `tailscale0` if UFW is active.
+- On Linux, automatically installs `wl-clipboard` (Wayland) or `xclip` (X11) and `libheif-examples` / `libheif-tools` (for auto-converting iPhone HEIC photos to PNG) if missing, and allows port `8787` on `tailscale0` if UFW is active.
 - Registers auto-start (`systemd --user` on Linux, `LaunchAgent` on macOS), starts the server, and prints your iPhone pairing **QR code**.
 
 ### Windows (PowerShell)
