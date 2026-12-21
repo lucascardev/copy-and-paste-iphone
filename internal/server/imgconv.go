@@ -71,10 +71,11 @@ func convertHEICToPNG(data []byte) ([]byte, error) {
 	}
 	candidates := []toolCmd{
 		{"sips", []string{"-s", "format", "png", inPath, "--out", outPath}},
-		{"heif-convert", []string{"-q", "95", inPath, outPath}},
+		{"heif-convert", []string{inPath, outPath}},
 		{"magick", []string{inPath, outPath}},
 		{"convert", []string{inPath, outPath}},
 		{"ffmpeg", []string{"-y", "-loglevel", "error", "-i", inPath, outPath}},
+		{"python3", []string{"-c", "import sys,gi; gi.require_version('GdkPixbuf','2.0'); from gi.repository import GdkPixbuf; GdkPixbuf.Pixbuf.new_from_file(sys.argv[1]).savev(sys.argv[2],'png',[],[])", inPath, outPath}},
 	}
 
 	var lastErr error

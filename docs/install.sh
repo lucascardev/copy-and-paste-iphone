@@ -53,6 +53,10 @@ if [ "$OS" = "linux" ]; then
       [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif-examples"
       # shellcheck disable=SC2086
       sudo apt-get update -qq && sudo apt-get install -y $PKGS
+      # Ubuntu 24.04+ splits HEVC decoding into libheif-plugin-libde265
+      if [ "$NEED_HEIC" -eq 1 ]; then
+        sudo apt-get install -y libheif-plugin-libde265 >/dev/null 2>&1 || true
+      fi
     elif command -v dnf >/dev/null 2>&1; then
       PKGS="$CLIP_PKG"
       [ "$NEED_HEIC" -eq 1 ] && PKGS="$PKGS libheif-tools"

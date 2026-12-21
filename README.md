@@ -78,6 +78,7 @@ All 4 shortcuts talk to the same endpoint (`http://<YOUR_TAILSCALE_HOST>:8787/cl
 | **Get Clipboard From PC** | 1. `Get contents of http://<HOST>:8787/clip` → Method: `GET`<br>2. `Copy Contents of URL to clipboard` |
 | **Save File From PC** | 1. `Get contents of http://<HOST>:8787/clip` → Method: `GET`<br>2. `Save Contents of URL` |
 | **Send File to PC** | 1. `Select Files`<br>2. `Get contents of http://<HOST>:8787/clip` → Method: `POST`, Request Body: `File` → `Files` |
+| **Send Photo to PC** *(recommended for HEIC)* | 1. `Select Photos`<br>2. `Convert Image` → Format: `PNG`<br>3. `Get contents of http://<HOST>:8787/clip` → Method: `POST`, Request Body: `File` → `Converted Image` |
 
 #### Auto-generating `.shortcut` files
 You can generate all 4 `.shortcut` files (with an Apple **Import Question** for your Tailscale URL) using Python 3:

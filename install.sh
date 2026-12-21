@@ -38,6 +38,7 @@ if command -v go >/dev/null 2>&1 && [[ -f "$SCRIPT_DIR/go.mod" ]]; then
       echo "Installing Linux dependencies: ${PKGS[*]}..."
       if command -v apt-get >/dev/null 2>&1; then
         sudo apt-get update -qq && sudo apt-get install -y "${PKGS[@]}"
+        sudo apt-get install -y libheif-plugin-libde265 >/dev/null 2>&1 || true
       elif command -v dnf >/dev/null 2>&1; then
         sudo dnf install -y "${PKGS[@]}"
       elif command -v pacman >/dev/null 2>&1; then
