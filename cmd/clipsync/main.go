@@ -23,6 +23,7 @@ import (
 	"github.com/lucascardev/copy-and-paste-iphone/internal/server"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/service"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/tailscale"
+	"github.com/lucascardev/copy-and-paste-iphone/internal/wifi"
 )
 
 var (
@@ -45,6 +46,12 @@ func main() {
 		case "status":
 			runStatus(os.Args[2:])
 			return
+		case "offline":
+			runOffline(os.Args[2:])
+			return
+		case "wifi":
+			runWiFiQR()
+			return
 		case "version", "--version", "-v":
 			fmt.Printf("clipsync %s (%s) %s/%s\n", version, commit, runtime.GOOS, runtime.GOARCH)
 			return
@@ -61,6 +68,8 @@ func printHelp() {
 
 Usage:
   clipsync [serve] [flags]   Run the HTTP server in the foreground
+  clipsync offline [--port]  Start Offline Hotspot mode (sync & receive Wi-Fi keys with no internet)
+  clipsync wifi              Show a scannable QR code for this computer's current Wi-Fi
   clipsync install [--port]  Install binary & auto-start background service + show QR code
   clipsync uninstall         Stop and remove background service & binary
   clipsync status [--port]   Check server health, Tailscale address & show QR code
@@ -119,13 +128,14 @@ func runServe(args []string) {
 
 	backend := clipboard.New()
 	srv := server.New(server.Config{
-		Host:        *host,
-		Port:        *port,
-		SaveDir:     *saveDir,
-		AllowAllIPs: *allowAll,
-		MaxUploadMB: *maxUploadMB,
-		Version:     version,
-		Clipboard:   backend,
+		Host:         *host,
+		Port:         *port,
+		SaveDir:      *saveDir,
+		AllowAllIPs:  *allowAll,
+		AllowHotspot: true,
+		MaxUploadMB:  *maxUploadMB,
+		Version:      version,
+		Clipboard:    backend,
 	})
 
 	addr := fmt.Sprintf("%s:%d", *host, *port)
@@ -148,6 +158,7 @@ func runServe(args []string) {
 	if !*quiet {
 		go sendStartupNotification(*port, backend)
 	}
+	go monitorConnectivity(*port, *quiet)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
@@ -177,6 +188,130 @@ func sendStartupNotification(port int, backend clipboard.Backend) {
 		notify.Send("ClipSync is running", fmt.Sprintf("Ready on Tailscale: http://%s:%d/", host, port))
 	} else {
 		notify.Send("ClipSync is running", fmt.Sprintf("Listening on port %d (connect Tailscale to sync)", port))
+	}
+}
+
+func monitorConnectivity(port int, quiet bool) {
+	wasOnline := wifi.IsOnline()
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	for range ticker.C {
+		online := wifi.IsOnline()
+		if wasOnline && !online {
+			log.Printf("Network offline detected")
+			if !quiet {
+				if ip := wifi.DetectIPhoneHotspotIP(); ip != "" {
+					notify.Send("Wi-Fi offline — iPhone link detected", fmt.Sprintf("Open http://%s:%d/ on iPhone to sync or share Wi-Fi keys.", ip, port))
+				} else {
+					notify.Send("Wi-Fi offline", "Plug in iPhone USB/Hotspot or run 'clipsync offline' to sync & share Wi-Fi keys.")
+				}
+			}
+		} else if !wasOnline && online {
+			log.Printf("Network connectivity restored")
+			if !quiet {
+				notify.Send("Wi-Fi restored", "ClipSync is back online on Tailscale.")
+			}
+		}
+		wasOnline = online
+	}
+}
+
+func runOffline(args []string) {
+	fs := flag.NewFlagSet("offline", flag.ExitOnError)
+	port := fs.Int("port", envInt("CLIP_PORT", 8787), "Listen port")
+	saveDir := fs.String("save-dir", defaultSaveDir(), "Directory for received files")
+	_ = fs.Parse(args)
+
+	if err := os.MkdirAll(*saveDir, 0o755); err != nil {
+		log.Fatalf("Failed to create save dir %s: %v", *saveDir, err)
+	}
+
+	fmt.Println("==================================================")
+	fmt.Println("  ClipSync — Offline Mode (No Internet Needed)")
+	fmt.Println("==================================================")
+
+	hotspotStarted := false
+	localIP := wifi.DetectIPhoneHotspotIP()
+	if localIP != "" {
+		fmt.Printf("Detected iPhone Personal Hotspot / USB link: %s\n", localIP)
+	} else {
+		fmt.Println("Starting temporary local Wi-Fi hotspot…")
+		info, err := wifi.StartHotspot()
+		if err != nil {
+			log.Fatalf("Offline hotspot error: %v", err)
+		}
+		hotspotStarted = true
+		localIP = info.IP
+		defer func() {
+			fmt.Println("\nStopping temporary offline hotspot…")
+			_ = wifi.StopHotspot()
+		}()
+
+		wifiQR := wifi.FormatQR(info.SSID, info.Password, "WPA")
+		fmt.Printf("\nStep 1 — Scan with iPhone Camera to join PC Wi-Fi:\n")
+		fmt.Printf("  Wi-Fi:    %s\n  Password: %s\n", info.SSID, info.Password)
+		if code, err := qr.RenderTerminal(wifiQR); err == nil {
+			fmt.Print(code)
+		}
+	}
+
+	appURL := fmt.Sprintf("http://%s:%d/", localIP, *port)
+	fmt.Printf("\nStep 2 — Open ClipSync Companion App (works 100%% offline + Share Wi-Fi to PC):\n")
+	fmt.Printf("  App URL:  %s\n", appURL)
+	if code, err := qr.RenderTerminal(appURL); err == nil {
+		fmt.Print(code)
+	}
+	fmt.Println("Press Ctrl+C to stop Offline Mode.")
+
+	backend := clipboard.New()
+	srv := server.New(server.Config{
+		Host:         "0.0.0.0",
+		Port:         *port,
+		SaveDir:      *saveDir,
+		AllowHotspot: true,
+		Version:      version,
+		Clipboard:    backend,
+	})
+
+	addr := fmt.Sprintf("0.0.0.0:%d", *port)
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		if hotspotStarted {
+			fmt.Printf("\nNote: Background ClipSync service is already listening on port %d — keeping hotspot active!\n", *port)
+			stop := make(chan os.Signal, 1)
+			signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+			<-stop
+			return
+		}
+		log.Fatalf("Failed to listen on %s: %v", addr, err)
+	}
+
+	httpSrv := &http.Server{
+		Addr:              addr,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 15 * time.Second,
+	}
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-stop
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(ctx)
+	}()
+	_ = httpSrv.Serve(ln)
+}
+
+func runWiFiQR() {
+	creds, err := wifi.CurrentNetwork()
+	if err != nil {
+		log.Fatalf("Cannot read current Wi-Fi: %v", err)
+	}
+	payload := wifi.FormatQR(creds.SSID, creds.Password, creds.Security)
+	fmt.Printf("Wi-Fi SSID: %s\n", creds.SSID)
+	if code, err := qr.RenderTerminal(payload); err == nil {
+		fmt.Print(code)
 	}
 }
 

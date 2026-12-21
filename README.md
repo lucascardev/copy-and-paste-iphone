@@ -95,6 +95,8 @@ python3 tools/generate_shortcuts.py --host <YOUR_TAILSCALE_HOST> --port 8787
 
 ```bash
 clipsync status      # Check server health, Tailscale URL, and display iPhone pairing QR code
+clipsync offline     # Start Offline Hotspot mode (sync & receive Wi-Fi keys with no internet)
+clipsync wifi        # Print a scannable QR code for this computer's current Wi-Fi
 clipsync serve       # Run the HTTP server in the foreground
 clipsync install     # Install/update background auto-start service and start it
 clipsync uninstall   # Stop and remove background service and binary
@@ -115,6 +117,7 @@ Build your own client (Android, Raycast, macOS, CLI scripts) against the same en
 | `/clip` | `POST` / `PUT` | Sends text, image, or file (raw body, `multipart/form-data`, or JSON `{"text": "..."}`) |
 | `/api/history` | `GET` | JSON list of the 25 most recent transfers |
 | `/api/files/<name>` | `GET` | Downloads a previously received file from `~/Downloads/iPhone` |
+| `/api/wifi` | `POST` | Connects the computer to a Wi-Fi network (`{"ssid":"...","password":"..."}` or `WIFI:...` QR) |
 | `/health` | `GET` | Health check JSON (version, OS/arch, clipboard backend, save directory) |
 
 Quick CLI test from any device on your Tailscale network:

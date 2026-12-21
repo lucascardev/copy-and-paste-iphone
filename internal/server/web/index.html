@@ -170,6 +170,13 @@
   </section>
 
   <section class="card">
+    <h2>Share Wi-Fi to PC</h2>
+    <input id="wifiSsid" type="text" placeholder="Wi-Fi name (SSID) or paste WIFI:T:WPA;S:...;;" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:#0d1322;color:var(--text);font:inherit;font-size:0.95rem;margin-bottom:8px;" />
+    <input id="wifiPass" type="password" placeholder="Wi-Fi password (optional if open)" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:#0d1322;color:var(--text);font:inherit;font-size:0.95rem;margin-bottom:10px;" />
+    <button class="green" onclick="sendWifiToPC()">Connect PC to Wi-Fi</button>
+  </section>
+
+  <section class="card">
     <h2>Recent Activity</h2>
     <div id="historyList" class="meta">No transfers yet in this session.</div>
   </section>
@@ -190,7 +197,8 @@
         const data = await res.json();
         const ready = data.clipboard_ready !== undefined ? data.clipboard_ready : (data.wl_copy && data.wl_paste);
         if (data.status === "ok" && ready) {
-          pillEl.textContent = data.platform ? `Connected · ${data.platform}` : "Connected";
+          const mode = data.offline_mode ? "Offline Mode" : (data.platform || "Online");
+          pillEl.textContent = `Connected · ${mode}`;
           pillEl.className = "pill";
         } else {
           pillEl.textContent = "Clipboard backend missing";
@@ -360,6 +368,27 @@
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+
+    async function sendWifiToPC() {
+      const ssid = document.getElementById("wifiSsid").value.trim();
+      const password = document.getElementById("wifiPass").value;
+      if (!ssid) return setStatus("Enter a Wi-Fi name (SSID) or WIFI:... QR text.", true);
+      setStatus(`Sending Wi-Fi "${ssid}" to PC…`);
+      try {
+        const res = await fetch("/api/wifi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ ssid, password }),
+        });
+        const txt = await res.text();
+        if (!res.ok) throw new Error(txt);
+        setStatus(`Sent! PC is connecting to Wi-Fi…`);
+        document.getElementById("wifiPass").value = "";
+        loadHistory();
+      } catch (e) {
+        setStatus("Wi-Fi error: " + e.message, true);
+      }
     }
 
     async function loadHistory() {

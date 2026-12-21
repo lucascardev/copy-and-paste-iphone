@@ -23,6 +23,7 @@ import (
 
 	"github.com/lucascardev/copy-and-paste-iphone/internal/clipboard"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/notify"
+	"github.com/lucascardev/copy-and-paste-iphone/internal/wifi"
 )
 
 //go:embed web/index.html
@@ -34,14 +35,16 @@ const (
 )
 
 type Config struct {
-	Host        string
-	Port        int
-	SaveDir     string
-	AllowAllIPs bool
-	MaxUploadMB int64
-	Version     string
-	Clipboard   clipboard.Backend
-	NotifyFunc  func(title, body string)
+	Host            string
+	Port            int
+	SaveDir         string
+	AllowAllIPs     bool
+	AllowHotspot    bool
+	MaxUploadMB     int64
+	Version         string
+	Clipboard       clipboard.Backend
+	NotifyFunc      func(title, body string)
+	WiFiConnectFunc func(ssid, password string) error
 }
 
 type HistoryItem struct {
@@ -62,8 +65,14 @@ type Server struct {
 var allowedNetworks = mustParseCIDRs(
 	"127.0.0.0/8",
 	"::1/128",
-	"100.64.0.0/10",
-	"fd7a:115c:a1e0::/48",
+	"100.64.0.0/10",        // Tailscale IPv4
+	"fd7a:115c:a1e0::/48",  // Tailscale IPv6
+	"172.20.10.0/28",       // Apple iPhone Personal Hotspot / USB Tethering
+)
+
+var hotspotNetworks = mustParseCIDRs(
+	"10.42.0.0/24", // NetworkManager local offline hotspot
+	"192.168.137.0/24",
 )
 
 var magicSignatures = []struct {
@@ -92,6 +101,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.NotifyFunc == nil {
 		cfg.NotifyFunc = notify.Send
+	}
+	if cfg.WiFiConnectFunc == nil {
+		cfg.WiFiConnectFunc = wifi.Connect
 	}
 	maxBytes := int64(defaultMaxBytes)
 	if cfg.MaxUploadMB > 0 {
@@ -158,6 +170,7 @@ func (s *Server) handleGET(w http.ResponseWriter, r *http.Request) {
 			"arch":              runtime.GOARCH,
 			"clipboard_backend": s.cfg.Clipboard.Name(),
 			"clipboard_ready":   ready,
+			"offline_mode":      s.cfg.AllowHotspot,
 			"wl_copy":           ready, // backward-compatible field for older clients
 			"wl_paste":          ready,
 			"save_dir":          s.cfg.SaveDir,
@@ -259,6 +272,10 @@ func (s *Server) handleFileDownload(w http.ResponseWriter, rawName string) {
 
 func (s *Server) handlePOST(w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimRight(r.URL.Path, "/")
+	if path == "/api/wifi" {
+		s.handlePostWiFi(w, r)
+		return
+	}
 	if path != "/clip" && path != "" {
 		writeBytes(w, http.StatusNotFound, "text/plain; charset=utf-8", []byte("Not found\n"), nil)
 		return
@@ -499,7 +516,68 @@ func (s *Server) isAllowedIP(clientIP string) bool {
 			return true
 		}
 	}
+	if s.cfg.AllowHotspot {
+		for _, cidr := range hotspotNetworks {
+			if cidr.Contains(ip) {
+				return true
+			}
+		}
+	}
 	return false
+}
+
+func (s *Server) handlePostWiFi(w http.ResponseWriter, r *http.Request) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 16*1024))
+	if err != nil {
+		writeBytes(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("Failed to read body\n"), nil)
+		return
+	}
+	var payload struct {
+		SSID     string `json:"ssid"`
+		Password string `json:"password"`
+		QR       string `json:"qr"`
+	}
+	if json.Unmarshal(raw, &payload) != nil {
+		payload.QR = strings.TrimSpace(string(raw))
+	}
+	if payload.QR != "" {
+		if creds, ok := wifi.ParseQR(payload.QR); ok {
+			payload.SSID = creds.SSID
+			payload.Password = creds.Password
+		}
+	}
+	if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(payload.SSID)), "WIFI:") {
+		if creds, ok := wifi.ParseQR(payload.SSID); ok {
+			payload.SSID = creds.SSID
+			payload.Password = creds.Password
+		}
+	}
+	payload.SSID = strings.TrimSpace(payload.SSID)
+	if payload.SSID == "" {
+		writeBytes(w, http.StatusBadRequest, "text/plain; charset=utf-8", []byte("Missing Wi-Fi SSID\n"), nil)
+		return
+	}
+
+	s.recordHistory("Phone → PC", "wifi", "Connect to "+payload.SSID, "")
+	s.cfg.NotifyFunc("Wi-Fi received from iPhone", "Connecting PC to "+payload.SSID+"…")
+
+	// Respond first before switching Wi-Fi (switching Wi-Fi drops any active hotspot link)
+	respBytes, _ := json.Marshal(map[string]string{
+		"status": "connecting",
+		"ssid":   payload.SSID,
+	})
+	writeBytes(w, http.StatusOK, "application/json", respBytes, nil)
+
+	go func(ssid, pass string) {
+		time.Sleep(400 * time.Millisecond)
+		if err := s.cfg.WiFiConnectFunc(ssid, pass); err != nil {
+			log.Printf("wifi connect error (%s): %v", ssid, err)
+			s.cfg.NotifyFunc("Wi-Fi connection failed", fmt.Sprintf("%s: %v", ssid, err))
+			return
+		}
+		log.Printf("Connected to Wi-Fi network: %s", ssid)
+		s.cfg.NotifyFunc("Wi-Fi connected", "PC connected to "+ssid)
+	}(payload.SSID, payload.Password)
 }
 
 func DetectMagic(data []byte) (string, string) {

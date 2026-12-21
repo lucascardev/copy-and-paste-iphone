@@ -73,6 +73,7 @@ func TestIPAllowlist(t *testing.T) {
 		{"100.64.0.10:54321", http.StatusOK},
 		{"100.127.255.254:54321", http.StatusOK},
 		{"[fd7a:115c:a1e0::1]:54321", http.StatusOK},
+		{"172.20.10.2:54321", http.StatusOK},
 		{"192.168.1.50:54321", http.StatusForbidden},
 		{"8.8.8.8:54321", http.StatusForbidden},
 	}
@@ -252,5 +253,36 @@ func TestPostJPEGConvertsClipboardToPNG(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "photo.jpg")); err != nil {
 		t.Fatalf("saved jpg not found: %v", err)
+	}
+}
+
+func TestPostWiFi(t *testing.T) {
+	dir := t.TempDir()
+	fc := &fakeClipboard{ready: true}
+	connected := make(chan [2]string, 1)
+	srv := New(Config{
+		SaveDir:      dir,
+		AllowHotspot: true,
+		Version:      "test",
+		Clipboard:    fc,
+		NotifyFunc:   func(string, string) {},
+		WiFiConnectFunc: func(ssid, pass string) error {
+			connected <- [2]string{ssid, pass}
+			return nil
+		},
+	})
+	h := srv.Handler()
+
+	req := httptest.NewRequest(http.MethodPost, "/api/wifi", strings.NewReader(`{"ssid":"WIFI:T:WPA;S:CafeNet;P:secret123;;"}`))
+	req.RemoteAddr = "10.42.0.55:1234"
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("POST /api/wifi failed: %d %s", rec.Code, rec.Body.String())
+	}
+	got := <-connected
+	if got[0] != "CafeNet" || got[1] != "secret123" {
+		t.Fatalf("got wifi %v, want [CafeNet secret123]", got)
 	}
 }
