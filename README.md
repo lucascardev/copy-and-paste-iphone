@@ -138,6 +138,7 @@ Override defaults via environment variables or flags on `clipsync serve`:
 | `CLIP_SAVE_DIR` | `--save-dir` | `~/Downloads/iPhone` | Directory for received images and files |
 | `CLIP_ALLOW_ALL_IPS` | `--allow-all-ips` | `0` (`false`) | Set to `1` to disable the Tailscale/localhost IP allowlist |
 | `CLIP_MAX_UPLOAD_MB` | `--max-upload-mb` | `512` | Maximum upload size in MiB |
+| `CLIP_NO_STARTUP_NOTIFY` | `--quiet` | `0` (`false`) | Set to `1` to disable the startup desktop notification |
 
 ---
 

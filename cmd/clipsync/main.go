@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lucascardev/copy-and-paste-iphone/internal/clipboard"
+	"github.com/lucascardev/copy-and-paste-iphone/internal/notify"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/qr"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/server"
 	"github.com/lucascardev/copy-and-paste-iphone/internal/service"
@@ -68,8 +70,9 @@ Environment variables:
   CLIP_HOST            Listen address (default: 0.0.0.0)
   CLIP_PORT            Listen port (default: 8787)
   CLIP_SAVE_DIR        Directory for received files (default: ~/Downloads/iPhone)
-  CLIP_ALLOW_ALL_IPS   Set to 1 to disable Tailscale/localhost IP allowlist
-  CLIP_MAX_UPLOAD_MB   Maximum upload size in MiB (default: 512)
+  CLIP_ALLOW_ALL_IPS      Set to 1 to disable Tailscale/localhost IP allowlist
+  CLIP_MAX_UPLOAD_MB      Maximum upload size in MiB (default: 512)
+  CLIP_NO_STARTUP_NOTIFY  Set to 1 to disable startup desktop notification
 `, version)
 }
 
@@ -107,6 +110,7 @@ func runServe(args []string) {
 	saveDir := fs.String("save-dir", defaultSaveDir(), "Directory for received files")
 	allowAll := fs.Bool("allow-all-ips", os.Getenv("CLIP_ALLOW_ALL_IPS") == "1", "Disable Tailscale/localhost IP allowlist")
 	maxUploadMB := fs.Int64("max-upload-mb", int64(envInt("CLIP_MAX_UPLOAD_MB", 512)), "Max upload size in MiB")
+	quiet := fs.Bool("quiet", os.Getenv("CLIP_NO_STARTUP_NOTIFY") == "1", "Disable startup desktop notification")
 	_ = fs.Parse(args)
 
 	if err := os.MkdirAll(*saveDir, 0o755); err != nil {
@@ -131,9 +135,18 @@ func runServe(args []string) {
 		ReadHeaderTimeout: 15 * time.Second,
 	}
 
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		log.Fatalf("Failed to listen on %s: %v", addr, err)
+	}
+
 	log.Printf("ClipSync %s listening on http://%s (backend: %s, save dir: %s)", version, addr, backend.Name(), *saveDir)
 	if !backend.Ready() {
 		log.Printf("WARNING: %s", backend.MissingHint())
+	}
+
+	if !*quiet {
+		go sendStartupNotification(*port, backend)
 	}
 
 	stop := make(chan os.Signal, 1)
@@ -145,8 +158,25 @@ func runServe(args []string) {
 		_ = httpSrv.Shutdown(ctx)
 	}()
 
-	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+	if err := httpSrv.Serve(ln); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("Server error: %v", err)
+	}
+}
+
+func sendStartupNotification(port int, backend clipboard.Backend) {
+	if !backend.Ready() {
+		notify.Send("ClipSync started (clipboard missing)", backend.MissingHint())
+		return
+	}
+	ts := tailscale.Detect()
+	host := ts.DNSName
+	if host == "" {
+		host = ts.IPv4
+	}
+	if host != "" {
+		notify.Send("ClipSync is running", fmt.Sprintf("Ready on Tailscale: http://%s:%d/", host, port))
+	} else {
+		notify.Send("ClipSync is running", fmt.Sprintf("Listening on port %d (connect Tailscale to sync)", port))
 	}
 }
 
