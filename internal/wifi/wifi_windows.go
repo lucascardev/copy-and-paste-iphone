@@ -93,6 +93,48 @@ func StopHotspot() error {
 	return nil
 }
 
+func ScanNetworks() ([]Network, error) {
+	seen := map[string]Network{}
+	if out, err := exec.Command("netsh", "wlan", "show", "profiles").Output(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			if strings.Contains(line, ":") && (strings.Contains(line, "Profile") || strings.Contains(line, "Perfil")) {
+				parts := strings.SplitN(line, ":", 2)
+				if len(parts) == 2 {
+					ssid := strings.TrimSpace(parts[1])
+					if ssid != "" {
+						seen[ssid] = Network{SSID: ssid, Saved: true}
+					}
+				}
+			}
+		}
+	}
+	if out, err := exec.Command("netsh", "wlan", "show", "networks").Output(); err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			trim := strings.TrimSpace(line)
+			if strings.HasPrefix(trim, "SSID") {
+				parts := strings.SplitN(trim, ":", 2)
+				if len(parts) == 2 {
+					ssid := strings.TrimSpace(parts[1])
+					if ssid != "" {
+						n := seen[ssid]
+						n.SSID = ssid
+						if n.Signal == 0 {
+							n.Signal = 50
+						}
+						seen[ssid] = n
+					}
+				}
+			}
+		}
+	}
+	list := make([]Network, 0, len(seen))
+	for _, n := range seen {
+		list = append(list, n)
+	}
+	SetCachedNetworks(list)
+	return list, nil
+}
+
 func xmlEscape(s string) string {
 	var b strings.Builder
 	_ = xml.EscapeText(&b, []byte(s))

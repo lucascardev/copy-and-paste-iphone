@@ -45,6 +45,7 @@ type Config struct {
 	Clipboard       clipboard.Backend
 	NotifyFunc      func(title, body string)
 	WiFiConnectFunc func(ssid, password string) error
+	WiFiScanFunc    func() ([]wifi.Network, error)
 }
 
 type HistoryItem struct {
@@ -104,6 +105,9 @@ func New(cfg Config) *Server {
 	}
 	if cfg.WiFiConnectFunc == nil {
 		cfg.WiFiConnectFunc = wifi.Connect
+	}
+	if cfg.WiFiScanFunc == nil {
+		cfg.WiFiScanFunc = wifi.ScanNetworks
 	}
 	maxBytes := int64(defaultMaxBytes)
 	if cfg.MaxUploadMB > 0 {
@@ -185,6 +189,15 @@ func (s *Server) handleGET(w http.ResponseWriter, r *http.Request) {
 		copy(items, s.history)
 		s.mu.RUnlock()
 		b, _ := json.Marshal(items)
+		writeBytes(w, http.StatusOK, "application/json", b, nil)
+		return
+
+	case path == "/api/wifi/networks":
+		nets, err := s.cfg.WiFiScanFunc()
+		if err != nil && len(nets) == 0 {
+			nets = []wifi.Network{}
+		}
+		b, _ := json.Marshal(nets)
 		writeBytes(w, http.StatusOK, "application/json", b, nil)
 		return
 

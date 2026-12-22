@@ -142,6 +142,47 @@
       word-break: break-word;
     }
     #pcPreviewBox img { max-width: 100%; border-radius: 8px; display: block; margin-top: 6px; }
+    .wifi-list { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    .wifi-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      width: auto;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      background: #0d1322;
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+    }
+    .wifi-chip.selected {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+    }
+    .wifi-chip .tag { font-size: 0.72rem; color: var(--accent2); }
+    .wifi-row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+    .wifi-input {
+      width: 100%;
+      padding: 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: #0d1322;
+      color: var(--text);
+      font: inherit;
+      font-size: 0.95rem;
+    }
+    .icon-btn {
+      width: auto;
+      min-width: 46px;
+      padding: 12px;
+      flex-shrink: 0;
+    }
+    .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .card-head h2 { margin: 0; }
+    .mini-btn { width: auto; padding: 5px 10px; font-size: 0.78rem; border-radius: 8px; }
   </style>
 </head>
 <body>
@@ -170,10 +211,21 @@
   </section>
 
   <section class="card">
-    <h2>Share Wi-Fi to PC</h2>
-    <input id="wifiSsid" type="text" placeholder="Wi-Fi name (SSID) or paste WIFI:T:WPA;S:...;;" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:#0d1322;color:var(--text);font:inherit;font-size:0.95rem;margin-bottom:8px;" />
-    <input id="wifiPass" type="password" placeholder="Wi-Fi password (optional if open)" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:#0d1322;color:var(--text);font:inherit;font-size:0.95rem;margin-bottom:10px;" />
-    <button class="green" onclick="sendWifiToPC()">Connect PC to Wi-Fi</button>
+    <div class="card-head">
+      <h2>Share Wi-Fi to PC</h2>
+      <button type="button" class="mini-btn" onclick="loadWifiNetworks(true)">↻ Scan</button>
+    </div>
+    <div id="wifiList" class="wifi-list"><span class="meta">Scanning nearby &amp; saved Wi-Fi…</span></div>
+    <form onsubmit="event.preventDefault(); sendWifiToPC();" autocomplete="on">
+      <div class="wifi-row">
+        <input id="wifiSsid" name="username" autocomplete="username" class="wifi-input" type="text" placeholder="Tap a Wi-Fi above or type SSID / WIFI:... QR" />
+      </div>
+      <div class="wifi-row">
+        <input id="wifiPass" name="password" autocomplete="current-password" class="wifi-input" type="password" placeholder="Wi-Fi password (empty if saved on PC)" />
+        <button type="button" class="icon-btn" onclick="togglePass()" title="Show/Hide">👁</button>
+      </div>
+      <button type="submit" class="green">Connect PC to Wi-Fi</button>
+    </form>
   </section>
 
   <section class="card">
@@ -370,10 +422,58 @@
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     }
 
+    let wifiNetworks = [];
+
+    function togglePass() {
+      const el = document.getElementById("wifiPass");
+      el.type = el.type === "password" ? "text" : "password";
+    }
+
+    function selectWifi(ssid, isSaved) {
+      document.getElementById("wifiSsid").value = ssid;
+      document.querySelectorAll(".wifi-chip").forEach(btn => {
+        btn.classList.toggle("selected", btn.dataset.ssid === ssid);
+      });
+      const passEl = document.getElementById("wifiPass");
+      if (isSaved) {
+        passEl.placeholder = "Saved on PC — tap Connect directly (or enter new password)";
+      } else {
+        passEl.placeholder = "Enter password or tap 🔑 Passwords on keyboard";
+        passEl.focus();
+      }
+    }
+
+    async function loadWifiNetworks(manual = false) {
+      const box = document.getElementById("wifiList");
+      if (manual) box.innerHTML = '<span class="meta">Scanning…</span>';
+      let recent = [];
+      try { recent = JSON.parse(localStorage.getItem("clipsync_wifi_ssids") || "[]"); } catch {}
+      try {
+        const res = await fetch("/api/wifi/networks");
+        wifiNetworks = await res.json();
+      } catch {
+        wifiNetworks = [];
+      }
+      const map = new Map();
+      for (const n of wifiNetworks) map.set(n.ssid, n);
+      for (const s of recent) {
+        if (!map.has(s)) map.set(s, { ssid: s, signal: 0, saved: false, recent: true });
+      }
+      const list = Array.from(map.values()).slice(0, 12);
+      if (!list.length) {
+        box.innerHTML = '<span class="meta">No Wi-Fi networks detected yet. Type SSID below or tap Scan.</span>';
+        return;
+      }
+      box.innerHTML = list.map(n => {
+        const badge = n.saved ? '<span class="tag">★ Saved</span>' : (n.signal ? `<span class="meta">${n.signal}%</span>` : "");
+        return `<button type="button" class="wifi-chip" data-ssid="${escapeHtml(n.ssid)}" onclick="selectWifi(${JSON.stringify(n.ssid)}, ${Boolean(n.saved)})">${escapeHtml(n.ssid)} ${badge}</button>`;
+      }).join("");
+    }
+
     async function sendWifiToPC() {
       const ssid = document.getElementById("wifiSsid").value.trim();
       const password = document.getElementById("wifiPass").value;
-      if (!ssid) return setStatus("Enter a Wi-Fi name (SSID) or WIFI:... QR text.", true);
+      if (!ssid) return setStatus("Select a Wi-Fi above or enter an SSID.", true);
       setStatus(`Sending Wi-Fi "${ssid}" to PC…`);
       try {
         const res = await fetch("/api/wifi", {
@@ -383,7 +483,12 @@
         });
         const txt = await res.text();
         if (!res.ok) throw new Error(txt);
-        setStatus(`Sent! PC is connecting to Wi-Fi…`);
+        try {
+          const prev = JSON.parse(localStorage.getItem("clipsync_wifi_ssids") || "[]").filter(x => x !== ssid);
+          prev.unshift(ssid);
+          localStorage.setItem("clipsync_wifi_ssids", JSON.stringify(prev.slice(0, 8)));
+        } catch {}
+        setStatus(`Sent! PC is connecting to ${ssid}…`);
         document.getElementById("wifiPass").value = "";
         loadHistory();
       } catch (e) {
@@ -419,6 +524,7 @@
 
     checkHealth();
     loadHistory();
+    loadWifiNetworks();
   </script>
 </body>
 </html>

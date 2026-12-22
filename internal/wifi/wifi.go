@@ -2,10 +2,14 @@ package wifi
 
 import (
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
 	"math/big"
 	"net"
+	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -15,11 +19,58 @@ type Credentials struct {
 	Security string `json:"security,omitempty"`
 }
 
+type Network struct {
+	SSID     string `json:"ssid"`
+	Signal   int    `json:"signal"`
+	Security string `json:"security,omitempty"`
+	Saved    bool   `json:"saved,omitempty"`
+}
+
 type HotspotInfo struct {
 	SSID     string
 	Password string
 	IP       string
 	Iface    string
+}
+
+var (
+	cacheMu        sync.RWMutex
+	cachedNetworks []Network
+)
+
+func cacheFilePath() string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("clipsync-wifi-cache-%d.json", os.Getuid()))
+}
+
+func SetCachedNetworks(nets []Network) {
+	cacheMu.Lock()
+	cachedNetworks = append([]Network(nil), nets...)
+	cacheMu.Unlock()
+	if b, err := json.Marshal(nets); err == nil {
+		_ = os.WriteFile(cacheFilePath(), b, 0o600)
+	}
+}
+
+func CachedNetworks() []Network {
+	cacheMu.RLock()
+	if len(cachedNetworks) > 0 {
+		out := make([]Network, len(cachedNetworks))
+		copy(out, cachedNetworks)
+		cacheMu.RUnlock()
+		return out
+	}
+	cacheMu.RUnlock()
+
+	if b, err := os.ReadFile(cacheFilePath()); err == nil {
+		var nets []Network
+		if json.Unmarshal(b, &nets) == nil && len(nets) > 0 {
+			cacheMu.Lock()
+			cachedNetworks = nets
+			cacheMu.Unlock()
+			return nets
+		}
+	}
+	return nil
 }
 
 // FormatQR builds a standard Wi-Fi QR payload (readable by iPhone Camera).

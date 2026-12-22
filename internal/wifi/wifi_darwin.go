@@ -68,3 +68,21 @@ func StartHotspot() (HotspotInfo, error) {
 func StopHotspot() error {
 	return nil
 }
+
+func ScanNetworks() ([]Network, error) {
+	dev := wifiDevice()
+	out, err := exec.Command("networksetup", "-listpreferredwirelessnetworks", dev).Output()
+	if err != nil {
+		return CachedNetworks(), err
+	}
+	var list []Network
+	for _, line := range strings.Split(string(out), "\n") {
+		ssid := strings.TrimSpace(line)
+		if ssid == "" || strings.HasPrefix(ssid, "Preferred networks on") {
+			continue
+		}
+		list = append(list, Network{SSID: ssid, Saved: true})
+	}
+	SetCachedNetworks(list)
+	return list, nil
+}
